@@ -39,86 +39,128 @@ struct ScreenViewTests {
     #expect(PageKey.normalized("81js0000000000000000000001") == "81js0000000000000000000001")
   }
 
-  @Test func sendsThePathsWithNoToken() async throws {
-    let stub = Stub(status: 202, body: #"{"accepted":2}"#)
-    let accepted = try await stub.client.countViews(["/", "/signs/x"])
-    #expect(accepted == 2)
+  @Test func platformIsTheDeviceItRunsOn() {
+    #expect(AppPlatform.of(onMac: false, model: "iPhone", systemName: "iOS") == "iOS")
+    // An iPhone-only app on an iPad runs in compatibility mode: the idiom
+    // says phone, but the device says iPad.
+    #expect(AppPlatform.of(onMac: false, model: "iPad", systemName: "iPadOS") == "iPadOS")
+    #expect(AppPlatform.of(onMac: false, model: "iPad", systemName: "iOS") == "iPadOS")
+    #expect(AppPlatform.of(onMac: true, model: "iPad", systemName: "iPadOS") == "macOS")
+    #expect(AppPlatform.of(onMac: false, model: "RealityDevice", systemName: "xrOS") == "visionOS")
+    #expect(AppPlatform.of(onMac: false, model: "Apple Vision Pro", systemName: "visionOS") == "visionOS")
+  }
+
+  @Test func theDailyKeyLastsOneUTCDay() {
+    let kept = Mutex<(day: String, key: String)?>(nil)
+    let now = Mutex(Date(timeIntervalSince1970: 1_796_169_600))  // 2026-12-02 00:00 UTC
+    let key = DailyKey(
+      load: { kept.withLock { $0 } },
+      save: { day, key in kept.withLock { $0 = (day, key) } },
+      now: { now.withLock { $0 } })
+    let first = key.current()
+    #expect(UUID(uuidString: first) != nil)
+    #expect(kept.withLock { $0?.day } == "2026-12-02")
+    now.withLock { $0 = $0.addingTimeInterval(86_399) }  // 23:59:59 UTC
+    #expect(key.current() == first)
+    now.withLock { $0 = $0.addingTimeInterval(1) }  // midnight UTC
+    let second = key.current()
+    #expect(second != first)
+    #expect(kept.withLock { $0?.day } == "2026-12-03")
+  }
+
+  @Test func theCollectorGetsCountsWithNoKeyOrToken() async throws {
+    let stub = Stub(status: 202, body: "")
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [StubProtocol.self]
+    let collector = AppAnalyticsCollector(
+      url: URL(string: "https://\(stub.host)/collector/app/test-uid")!, session: URLSession(configuration: config))
+    try await collector.send(
+      AppAnalyticsReport(
+        platform: "iOS", appVersion: "1.1", clientKey: "k",
+        events: [.init(name: "/map", count: 3), .init(name: "/signs/x", count: 1)]))
     let sent = try #require(stub.requests.first)
     #expect(sent.method == "POST")
-    #expect(sent.path == "/api/v1/app/views")
+    #expect(sent.path == "/collector/app/test-uid")
     #expect(sent.authorization == nil)
     #expect(sent.headers["Content-Type"] == "application/json")
     let data = try #require(sent.data)
     let body = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-    #expect(body.keys.sorted() == ["views"])
-    let views = try #require(body["views"] as? [[String: String]])
-    #expect(views == [["path": "/"], ["path": "/signs/x"]])
+    #expect(body.keys.sorted() == ["app_version", "client_key", "events", "platform"])
+    #expect(body["platform"] as? String == "iOS")
+    #expect(body["app_version"] as? String == "1.1")
+    #expect(body["client_key"] as? String == "k")
+    let events = try #require(body["events"] as? [[String: Any]])
+    #expect(events.count == 2)
+    #expect(events[0]["kind"] as? String == "screen")
+    #expect(events[0]["name"] as? String == "/map")
+    #expect(events[0]["count"] as? Int == 3)
   }
 
-  @Test func batchesAtMostTwentyAndDropsWhatTheServerWouldNot() async throws {
-    let batches = Batches()
-    let counter = ViewCounter(first: .milliseconds(10), every: .milliseconds(40)) { batches.add($0) }
-    await counter.saw("/Not Valid")
-    for n in 0..<25 { await counter.saw("/signs/s\(n)") }
-    try await waitUntil { batches.count == 2 }
-    #expect(batches.all[0].count == 20)
-    #expect(batches.all[1] == (20..<25).map { "/signs/s\($0)" })
-    #expect(await counter.pending.isEmpty)
-  }
-
-  @Test func offlineKeepsThemForTheNextBatch() async throws {
-    let batches = Batches()
-    let fails = Mutex(true)
-    let counter = ViewCounter(first: .milliseconds(10), every: .milliseconds(30)) { paths in
-      if fails.withLock({ let was = $0; $0 = false; return was }) { throw URLError(.notConnectedToInternet) }
-      batches.add(paths)
+  @Test func aRefusedReportThrows() async throws {
+    let stub = Stub(status: 429, body: "")
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [StubProtocol.self]
+    let collector = AppAnalyticsCollector(
+      url: URL(string: "https://\(stub.host)/collector/app/test-uid")!, session: URLSession(configuration: config))
+    await #expect(throws: (any Error).self) {
+      try await collector.send(AppAnalyticsReport(platform: "iOS", appVersion: "1.1", clientKey: "k", events: []))
     }
+  }
+
+  @Test func countsAddUpPerPathAndGoTogether() async throws {
+    let batches = Batches()
+    let counter = ViewCounter(every: .milliseconds(30)) { batches.add($0) }
+    await counter.saw("/Not Valid")
+    await counter.saw("/map")
+    await counter.saw("/")
+    await counter.saw("/map")
     await counter.saw("/map")
     try await waitUntil { batches.count == 1 }
-    #expect(batches.all[0] == ["/map"])
+    #expect(batches.all[0] == [.init(name: "/map", count: 3), .init(name: "/", count: 1)])
+    #expect(await counter.pending.isEmpty)
   }
 
-  @Test func aRefusedBatchIsDropped() async throws {
+  @Test func atMostOneHundredPathsARequest() async throws {
+    let batches = Batches()
+    let counter = ViewCounter(every: .seconds(60)) { batches.add($0) }
+    for n in 0..<150 { await counter.saw("/signs/s\(n)") }
+    await counter.sendNow()
+    #expect(batches.all.map(\.count) == [100, 50])
+  }
+
+  @Test func aFailedSendIsLetGo() async throws {
     let tries = Mutex(0)
-    let counter = ViewCounter(first: .milliseconds(5), every: .milliseconds(10)) { _ in
+    let counter = ViewCounter(every: .milliseconds(10)) { _ in
       tries.withLock { $0 += 1 }
-      throw APIError(status: 400, code: "bad_request", message: "no")
+      throw URLError(.notConnectedToInternet)
     }
     await counter.saw("/map")
     try await waitUntil { tries.withLock { $0 } == 1 }
     try await Task.sleep(for: .milliseconds(60))
     #expect(tries.withLock { $0 } == 1)
     #expect(await counter.pending.isEmpty)
-  }
-
-  @Test func aRateLimitRestsBeforeTheNext() async throws {
-    let tries = Mutex(0)
-    let counter = ViewCounter(first: .milliseconds(5), every: .milliseconds(10), rest: .seconds(60)) { _ in
-      tries.withLock { $0 += 1 }
-      throw APIError(status: 429, code: "rate_limited", message: "later")
-    }
-    await counter.saw("/map")
-    try await waitUntil { tries.withLock { $0 } == 1 }
-    await counter.saw("/")
-    await counter.sendNow()
-    try await Task.sleep(for: .milliseconds(60))
-    #expect(tries.withLock { $0 } == 1)
-    #expect(await counter.pending == ["/"])
   }
 
   @Test func sendNowGoesWithoutWaiting() async throws {
     let batches = Batches()
-    let counter = ViewCounter(first: .seconds(60), every: .seconds(60)) { batches.add($0) }
+    let counter = ViewCounter(every: .seconds(60)) { batches.add($0) }
     await counter.saw("/capture")
     await counter.sendNow()
-    #expect(batches.all == [["/capture"]])
+    #expect(batches.all == [[.init(name: "/capture", count: 1)]])
+  }
+
+  @Test func nothingCountedSendsNothing() async {
+    let batches = Batches()
+    let counter = ViewCounter(every: .seconds(60)) { batches.add($0) }
+    await counter.sendNow()
+    #expect(batches.all.isEmpty)
   }
 }
 
 private final class Batches: Sendable {
-  private let sent = Mutex<[[String]]>([])
-  func add(_ paths: [String]) { sent.withLock { $0.append(paths) } }
-  var all: [[String]] { sent.withLock { $0 } }
+  private let sent = Mutex<[[AppAnalyticsReport.Event]]>([])
+  func add(_ events: [AppAnalyticsReport.Event]) { sent.withLock { $0.append(events) } }
+  var all: [[AppAnalyticsReport.Event]] { sent.withLock { $0 } }
   var count: Int { all.count }
 }
 

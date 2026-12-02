@@ -75,7 +75,8 @@ final class Store {
   private(set) var details: [String: SignDetail] = [:]
 
 
-  /// The app's screen views on their way to the site's analytics.
+  /// The app's screen views, counted on the phone and sent straight to
+  /// the app's App Analytics site in Tinylytics (`AppAnalytics`).
   let views: ViewCounter
   /// Latest's first page as last read, for opening with no signal.
   @ObservationIgnored private let keptFeed: KeptFeedFile?
@@ -83,7 +84,7 @@ final class Store {
 
   init(client: APIClient = APIClient(base: Store.server)) {
     self.client = client
-    views = ViewCounter { paths in try await client.countViews(paths) }
+    views = ViewCounter(send: AppAnalytics.sender())
     keptFeed = KeptFeedFile.standard(server: client.base)
     // Signal back while Home is showing old signs: read them again.
     monitor.pathUpdateHandler = { [weak self] path in
@@ -510,8 +511,8 @@ final class Store {
     throw CancellationError()
   }
 
-  /// A screen came into view: counted with the app's others, a batch at
-  /// a time.
+  /// A screen came into view: added to its path's count, sent every few
+  /// minutes.
   func saw(_ path: String) {
     Task { await views.saw(path) }
   }
