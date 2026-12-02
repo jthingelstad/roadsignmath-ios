@@ -83,7 +83,11 @@ Later, on Jamie's go. What the listing needs, ready to fill in:
   (photos; other content: titles, captions, the math, the bio; customer
   support: Send feedback), Location (precise: a photo's own place, posted
   with the sign). Not linked, for Analytics: Usage Data (product
-  interaction: screen views, counted with nothing about who looked).
+  interaction: screen views, sent from the phone to Tinylytics as counts
+  per screen with nothing about who looked, and a random key made each
+  UTC day so it can count daily actives) and Location (coarse: the
+  country Tinylytics counts them by, once Jamie turns country on for the
+  app's site; it reads the request's headers and keeps no IP address).
   Near you's location answers one request and is kept nowhere, so it
   isn't collected in Apple's sense.
 - **Age rating.** The questionnaire counts player posts: user-generated

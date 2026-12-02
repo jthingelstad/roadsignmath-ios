@@ -128,12 +128,31 @@ The website and the server behind it are in
     last 30 days; `ActivityRow.rows` makes each way, and each way found
     too, a row and gathers a sign's hearts into one, new ones apart from
     the ones seen, "Pat and 2 others"; `ActivityRow.when` says "2h",
-    "Yesterday", "Oct 27"; a kind it doesn't know is left out), screen views (`ScreenViews.swift`: `ViewPath`
-    makes and checks a screen's path as the server's `VIEW_PATH` does,
-    `countViews` sends `POST /app/views` with no token, and `ViewCounter`
-    batches them, the first a few seconds after a view and then at most
-    one batch of 20 every 30 seconds, keeping them while offline, dropping
-    a refused batch and resting an hour after a 429), and badges (API 1.6.0,
+    "Yesterday", "Oct 27"; a kind it doesn't know is left out), screen views (`ScreenViews.swift`, straight to
+    Tinylytics since 2026-12-02, Jamie: "natively report App Analytics
+    instead of routing through the server": `ViewPath` makes and checks a
+    screen's path, the same paths the server's `/app/views` forwarded, so
+    the series carries on (templating `/signs/<slug>` is a dashboard rule
+    Jamie hasn't decided, so the app sends the path as it is);
+    `ViewCounter` adds them up in memory, a count per path, and sends them
+    every three minutes and when the app goes to the background, at most
+    100 paths a request, letting a failed send go and keeping nothing on
+    the phone; `AppAnalyticsCollector` posts an `AppAnalyticsReport` to the
+    App Analytics site's keyless collector (`POST
+    https://tinylytics.app/collector/app/<uid>`, the app's public uid,
+    10 s timeout, no cookies): `platform`, `app_version` (the marketing
+    version), `client_key` and `screen` events, never an action;
+    `AppPlatform.of` decides the platform once, from the device's own
+    words, with Throwing Wood's spellings: `iOS`, `iPadOS` (an iPad
+    running this iPhone app in compatibility mode, where the idiom still
+    says phone; checked on an iPad simulator), `macOS`
+    (`isiOSAppOnMac`) and `visionOS`; `DailyKey` is the client key, a
+    random UUID made the first time it's asked for on a UTC day and
+    replaced after UTC midnight, kept in UserDefaults with its day so a
+    relaunch is the same phone, and never made from a player, token,
+    email or device id. The app no longer calls `POST /app/views`, which
+    the server keeps for builds before this one: a view is counted by one
+    route, never both), and badges (API 1.6.0,
     `Badges.swift`: `badges()` reads the `GET /badges` catalog, secret
     ones only an id and shelf; `badges` on `Player` and `Me`; `unlocked`
     on a post's answer; `Badges.shelves` puts the catalog and the earned
@@ -479,16 +498,19 @@ The website and the server behind it are in
   ask you to sign in first. Settings has Blocked players
   (`BlockedPlayersView`), each with Unblock.
   Screen views: `countsView(_:)` (`Views/ScreenViews.swift`) counts a
-  screen in the site's analytics each time it comes into view, as a page
+  screen in the app's analytics each time it comes into view, as a page
   load would: a sign page (`/signs/<slug>`), a player's (`/players/<handle>`),
   You (`/you`) and Capture (`/capture`); `RootView` counts Home (`/`) and
   the Map (`/map`) when chosen or come back to. Home and the Map stay
   mounted side by side, so `tabShown` (environment) tells a page kept on
   a hidden tab when its tab is back, and it counts again. `Store.views`
-  sends them, with nothing about who looked, and the app sends any
-  waiting as it goes to the background (`BackgroundTime` in
-  `Posting`: if the system's few seconds run out first, the send is
-  cancelled and they wait for the next batch). Counts are never per person.
+  sends them through `AppAnalytics.sender()` (`AppAnalytics.swift`), with
+  nothing about who looked, and the app sends what's counted as it goes
+  to the background (`BackgroundTime` in `Posting`: if the system's few
+  seconds run out first, the send is cancelled and those counts are lost,
+  which is fine). Nothing is sent from a Debug build, a simulator or a
+  test run (`AppAnalytics.sends`); a Debug build prints the platform and
+  version a release build there would send. Counts are never per person.
   `Views/SignInToPost.swift` is the "Sign in to post" alert
   and sign-in sheet that Check, Solve and "Find another way" share
   (`signInFirst` asks the same in its own words, for hearts). The app stands upright except Capture, which
@@ -502,8 +524,10 @@ The website and the server behind it are in
   tracking; what the app sends that the server keeps (the email, for
   sign-in and for the newsletter, Developer Advertising; the name and
   handle, photos, a photo's own place, what players post, feedback, all
-  linked to the player, and screen views, not linked); and UserDefaults
-  (reason CA92.1, the app's own settings). Near you's location answers
+  linked to the player, and, not linked, for Analytics, screen views and
+  the country Tinylytics may count them by, which Apple's definitions
+  make coarse location); and UserDefaults (reason CA92.1, the app's own
+  settings and the day's analytics key). Near you's location answers
   that one request and is kept nowhere (the server logs no paths or
   queries), so it isn't listed. A new API on Apple's required-reason list,
   or a new kind of data kept, goes in it and in App Store Connect's
