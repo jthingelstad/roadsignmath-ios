@@ -606,7 +606,9 @@ The website and the server behind it are in
   server's repo checked out beside this one,
   `ROADSIGNMATH_SERVER=<its folder> swift test --package-path RoadSignMathKit`
   also compares the vectors with that checkout.
-- Build the app for the simulator before pushing, as CI does:
+- Build the app for the simulator before pushing. CI also runs the hosted
+  tests in `RoadSignMathTests/` on an iPhone simulator. These exercise the app
+  and package together using temporary files.
 
   ```sh
   xcodebuild -project RoadSignMath.xcodeproj -scheme RoadSignMath \
