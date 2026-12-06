@@ -113,7 +113,7 @@ final class CaptureFlow {
   /// A photo that couldn't be opened, said on the camera.
   var problem: String?
   /// Signs saved for later, on this phone.
-  let drafts = DraftShelf()
+  let drafts: DraftShelf
   /// The draft this shot was opened from: saving again updates it, and
   /// posting it takes it off the shelf.
   private(set) var draftID: UUID?
@@ -128,6 +128,10 @@ final class CaptureFlow {
   /// dropped.
   private var generation = 0
   private var work: Task<Void, Never>?
+
+  init(drafts: DraftShelf = DraftShelf()) {
+    self.drafts = drafts
+  }
 
   /// Opens Capture on the live camera, or where it was after stepping
   /// aside for a link.
