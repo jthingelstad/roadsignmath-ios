@@ -15,15 +15,31 @@
 		A5D0000000000000000000A6 /* Posting in Frameworks */ = {isa = PBXBuildFile; productRef = A5D0000000000000000000B6 /* Posting */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		A5D000000000000000000108 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A5D000000000000000000009 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A5D000000000000000000005;
+			remoteInfo = RoadSignMath;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		A5D000000000000000000001 /* RoadSignMath.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RoadSignMath.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A5D000000000000000000040 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Signing.xcconfig; path = Config/Signing.xcconfig; sourceTree = "<group>"; };
+		A5D000000000000000000101 /* RoadSignMathTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RoadSignMathTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A5D000000000000000000002 /* RoadSignMath */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = RoadSignMath;
+			sourceTree = "<group>";
+		};
+		A5D000000000000000000102 /* RoadSignMathTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = RoadSignMathTests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -50,6 +66,7 @@
 			children = (
 				A5D000000000000000000002 /* RoadSignMath */,
 				A5D000000000000000000040 /* Signing.xcconfig */,
+				A5D000000000000000000102 /* RoadSignMathTests */,
 				A5D000000000000000000004 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -58,6 +75,7 @@
 			isa = PBXGroup;
 			children = (
 				A5D000000000000000000001 /* RoadSignMath.app */,
+				A5D000000000000000000101 /* RoadSignMathTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -94,6 +112,24 @@
 			productReference = A5D000000000000000000001 /* RoadSignMath.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A5D000000000000000000105 /* RoadSignMathTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A5D00000000000000000010E /* Build configuration list for PBXNativeTarget "RoadSignMathTests" */;
+			buildPhases = (
+				A5D000000000000000000106 /* Sources */,
+			);
+			buildRules = ();
+			dependencies = (
+				A5D000000000000000000107 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A5D000000000000000000102 /* RoadSignMathTests */,
+			);
+			name = RoadSignMathTests;
+			productName = RoadSignMathTests;
+			productReference = A5D000000000000000000101 /* RoadSignMathTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -127,6 +163,7 @@
 			projectRoot = "";
 			targets = (
 				A5D000000000000000000005 /* RoadSignMath */,
+				A5D000000000000000000105 /* RoadSignMathTests */,
 			);
 		};
 /* End PBXProject section */
@@ -172,7 +209,21 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A5D000000000000000000106 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A5D000000000000000000107 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A5D000000000000000000005 /* RoadSignMath */;
+			targetProxy = A5D000000000000000000108 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		A5D00000000000000000000F /* Debug */ = {
@@ -277,6 +328,30 @@
 			};
 			name = Release;
 		};
+		A5D000000000000000000111 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = xyz.roadsignmath.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/RoadSignMath.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/RoadSignMath";
+			};
+			name = Debug;
+		};
+		A5D000000000000000000112 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = xyz.roadsignmath.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/RoadSignMath.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/RoadSignMath";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -294,6 +369,15 @@
 			buildConfigurations = (
 				A5D000000000000000000011 /* Debug */,
 				A5D000000000000000000012 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A5D00000000000000000010E /* Build configuration list for PBXNativeTarget "RoadSignMathTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A5D000000000000000000111 /* Debug */,
+				A5D000000000000000000112 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

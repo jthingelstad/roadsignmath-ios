@@ -39,9 +39,9 @@ final class Outbox {
   @ObservationIgnored private var wake: Task<Void, Never>?
   @ObservationIgnored private let monitor = NWPathMonitor()
 
-  init(account: Account) {
+  init(account: Account, folder: OutboxFolder? = try? OutboxFolder.standard()) {
     self.account = account
-    folder = try? OutboxFolder.standard()
+    self.folder = folder
     items = folder?.load() ?? []
     unsaved = folder == nil
     #if DEBUG
