@@ -207,10 +207,10 @@ final class Store {
     }
   }
 
-  func loadNear() async {
+  func loadNear(locate: @MainActor () async -> Here.Answer = Here.find) async {
     if nearLoad == .loading { return }
     nearLoad = .loading
-    switch await Here.find() {
+    switch await locate() {
     case .denied:
       locationDenied = true
       nearLoad = .loaded
@@ -314,12 +314,7 @@ final class Store {
   func wayAdded(_ detail: SignDetail) {
     let sign = detail.sign
     withNewWays[sign.id] = sign
-    for key in details.keys where details[key]?.sign.id == sign.id { details[key] = detail }
-    details[sign.id] = detail
-    if let at = latest.firstIndex(where: { $0.id == sign.id }) { latest[at] = sign.keepingMiles(of: latest[at]) }
-    if let at = near.firstIndex(where: { $0.id == sign.id }) { near[at] = sign.keepingMiles(of: near[at]) }
-    if let at = popular.firstIndex(where: { $0.id == sign.id }) { popular[at] = sign.keepingMiles(of: popular[at]) }
-    if let at = complex.firstIndex(where: { $0.id == sign.id }) { complex[at] = sign.keepingMiles(of: complex[at]) }
+    replaceCachedSign(with: detail)
   }
 
   /// Bumped when you come off a sign's finders, so the timelines the
@@ -332,15 +327,22 @@ final class Store {
   /// again.
   func leftSign(_ detail: SignDetail, handle: String) {
     let sign = detail.sign
+    if withNewWays[sign.id] != nil { withNewWays[sign.id] = sign }
+    replaceCachedSign(with: detail)
+    if let at = pins.firstIndex(where: { $0.id == sign.id }) { pins[at].finders?.removeAll { $0.handle == handle } }
+    finderChanges += 1
+  }
+
+  /// Refreshes every cached detail for this sign (including slug lookups)
+  /// and its existing row in each feed. Near You keeps its distance.
+  private func replaceCachedSign(with detail: SignDetail) {
+    let sign = detail.sign
     for key in details.keys where details[key]?.sign.id == sign.id { details[key] = detail }
     details[sign.id] = detail
-    if withNewWays[sign.id] != nil { withNewWays[sign.id] = sign }
     if let at = latest.firstIndex(where: { $0.id == sign.id }) { latest[at] = sign.keepingMiles(of: latest[at]) }
     if let at = near.firstIndex(where: { $0.id == sign.id }) { near[at] = sign.keepingMiles(of: near[at]) }
     if let at = popular.firstIndex(where: { $0.id == sign.id }) { popular[at] = sign.keepingMiles(of: popular[at]) }
     if let at = complex.firstIndex(where: { $0.id == sign.id }) { complex[at] = sign.keepingMiles(of: complex[at]) }
-    if let at = pins.firstIndex(where: { $0.id == sign.id }) { pins[at].finders?.removeAll { $0.handle == handle } }
-    finderChanges += 1
   }
 
   /// A sign from a list read before a way was added to it, or a heart
