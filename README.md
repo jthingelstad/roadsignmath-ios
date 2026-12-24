@@ -13,7 +13,7 @@ The website and the server behind it are in
 
 ## What's here
 
-The app so far is the reading half of the game: a Home feed of everyone's
+The app starts with the reading half of the game: a Home feed of everyone's
 signs, newest first (kept on the phone, so with no signal Home still has
 the signs from last time, and says when they were read), each with its photo and its math drawn the way a math
 book would; a sign's own page with every way it has been solved; and a Map
@@ -73,7 +73,8 @@ in, with the token kept in the Keychain.
 ```sh
 swift test --package-path RoadSignMathKit
 xcodebuild -project RoadSignMath.xcodeproj -scheme RoadSignMath \
-  -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+  -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO build
 ```
 
 To run it on a phone, put your team in an ignored
