@@ -239,14 +239,15 @@ final class CaptureFlow {
   func fix(_ item: OutboxItem) -> Bool {
     guard let saved = drafts.draft(for: item) else { return false }
     if fixing == item.id, shot != nil {
-      // Already open in Capture: back to Post it as it was left, or from
-      // the camera's review, with its way when the numbers are the same.
+      // Already open in Capture: back to the screen it was left on. Left at
+      // the camera, it goes to Post it if the numbers and the math are still
+      // the refused post's; math changed since isn't finished, so to Solve.
       aside = true
       begin()
       reviewing = true
-      if !path.contains(.post) {
+      if path.isEmpty {
         var stops: [Stop] = draft == nil ? [.check] : [.check, .solve]
-        let same = saved.numbers == numbers
+        let same = saved.numbers == numbers && saved.way == draft
         if same { stops.append(.post) }
         path = stops
         if same { way = saved.post?.way }
