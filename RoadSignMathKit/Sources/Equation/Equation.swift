@@ -457,6 +457,11 @@ private enum Value {
 /// How far apart two floats may be, against their scale. A few hundred times a double's own rounding.
 private let tolerance = 1e-13
 
+/// Whether two floats are one number as far as they can tell: within their rounding, and within a billionth.
+private func same(_ x: Double, _ y: Double, scale: Double) -> Bool {
+  abs(x - y) <= min(tolerance * scale, 1e-9 * max(1, abs(x), abs(y)))
+}
+
 private struct MathError: Error {
   let code: EquationError
   let message: String
@@ -493,18 +498,21 @@ private func toFloat(_ v: Value) -> Double {
   }
 }
 
-/// A float result. One within its own rounding of 0 is 0, so √2 × √2 − 2 is exactly nothing.
+/// A float result. One within its own rounding of 0 is 0, so √2 × √2 − 2 is exactly nothing. One lost
+/// in the rounding of much bigger numbers, like the √2 left of 10^14 + √2 − 10^14, can't be told from 0.
 private func float(_ x: Double, scale: Double) throws(MathError) -> Value {
   if scale.isNaN { throw .tooBig }
   let scale = max(scale, abs(x))
   if !scale.isFinite || scale == 0 { throw .tooBig }
-  return abs(x) <= tolerance * scale ? .zero : .approximate(x, scale: scale)
+  if same(x, 0, scale: scale) { return .zero }
+  if abs(x) <= tolerance * scale { throw .tooBig }
+  return .approximate(x, scale: scale)
 }
 
 /// A root or power squeezed against 1 has lost the digits that tell it from another (thirty √ before
-/// 35 and before 82), so it can't be checked.
-private func apartFromOne(_ x: Double, scale: Double) throws(MathError) -> Value {
-  if abs(x - 1) < 1e-6 { throw .tooBig }
+/// 35 and before 82), so it can't be checked. One of a number that was 1 already, like √(√2 ÷ √2), can.
+private func apartFromOne(_ x: Double, scale: Double, of a: Value) throws(MathError) -> Value {
+  if abs(x - 1) < 1e-6 && !same(toFloat(a), 1, scale: a.scale) { throw .tooBig }
   return try float(x, scale: scale)
 }
 
@@ -601,7 +609,7 @@ private func power(_ a: Value, _ b: Value) throws(MathError) -> Value {
   if case .exact(let n, let d) = a, n == d { return a }
   if b.isZero { return .one }
   let size = abs(x)
-  return try apartFromOne(r, scale: abs(r) * max(abs(y) * a.scale / size, abs(log(size)) * b.scale))
+  return try apartFromOne(r, scale: abs(r) * max(abs(y) * a.scale / size, abs(log(size)) * b.scale), of: a)
 }
 
 @inline(never)
@@ -617,7 +625,7 @@ private func squareRoot(_ a: Value) throws(MathError) -> Value {
     if rn * rn == n && rd * rd == d { return try rational(rn, rd) }
   }
   let r = toFloat(a).squareRoot()
-  return try apartFromOne(r, scale: a.scale / r)
+  return try apartFromOne(r, scale: a.scale / r, of: a)
 }
 
 @inline(never)
@@ -642,7 +650,7 @@ private func equal(_ a: Value, _ b: Value) -> Bool {
   let y = toFloat(b)
   // An exact side beyond the float range can't equal an approximate one, which is always finite.
   if !x.isFinite || !y.isFinite { return false }
-  return abs(x - y) <= tolerance * max(a.scale, b.scale)
+  return same(x, y, scale: max(a.scale, b.scale))
 }
 
 /// How a side's value reads to a person: "2", "-3", "0.75", "1/3", "≈1.41421".
