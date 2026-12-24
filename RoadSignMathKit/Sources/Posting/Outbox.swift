@@ -80,6 +80,15 @@ public struct OutboxItem: Codable, Sendable, Hashable, Identifiable {
     attempts = 0
     nextTry = now
   }
+
+  /// The player's own "Try again" or "Try now". Only after "This one may
+  /// have posted already" have they looked and found nothing, so only then
+  /// is the next send made without looking. A post that is merely waiting
+  /// keeps `unsureSince`: "Try now" hurries the look-up, it never skips it.
+  public mutating func retryByPlayer(now: Date = .now) {
+    if state == .refused(Delivery.unsure) { unsureSince = nil }
+    retry(now: now)
+  }
 }
 
 /// The sign a post made: enough to open it and say where it went, and the
