@@ -89,6 +89,31 @@ import Testing
     #expect(try posts(in: folder.unreadable).count == 2)
   }
 
+  @Test func aDeletedAccountsUnreadablePostsLeaveToo() throws {
+    defer { try? FileManager.default.removeItem(at: url) }
+    let written = try #require(JSONSerialization.jsonObject(with: build39()) as? [[String: Any]])
+    var theirs = written[2]
+    theirs["state"] = ["scheduled": [:]]
+    theirs["handle"] = "leaving"
+    var someoneElses = written[4]
+    someoneElses["state"] = ["scheduled": [:]]
+    someoneElses["handle"] = "staying"
+    try put(JSONSerialization.data(withJSONObject: [written[0], theirs, someoneElses]))
+    #expect(folder.load().count == 1)
+    let text = try #require(theirs["id"] as? String)
+    let id = try #require(UUID(uuidString: text))
+    try folder.savePhoto(Data([1]), for: id)
+
+    #expect(folder.forgetUnreadable(handle: "leaving") == [id])
+    #expect(folder.photo(id) == nil)
+    #expect(try posts(in: folder.unreadable).map { $0["handle"] as? String } == ["staying"])
+    #expect(folder.forgetUnreadable(handle: "leaving").isEmpty)
+    // The last one aside takes the file with it.
+    #expect(folder.forgetUnreadable(handle: "staying").count == 1)
+    #expect(!files().contains("unreadable.json"))
+    #expect(folder.load().count == 1)
+  }
+
   @Test func aBuildThatCanReadItSendsItAfterAll() throws {
     defer { try? FileManager.default.removeItem(at: url) }
     // Set aside by another build: one post this build reads fine, and one

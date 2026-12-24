@@ -123,14 +123,16 @@ final class Outbox {
   @discardableResult
   func forget(handle: String) -> [UUID] {
     let gone = items.filter { $0.handle == handle }.map(\.id)
-    guard !gone.isEmpty else { return [] }
-    items.removeAll { $0.handle == handle }
-    for id in gone {
-      folder?.removePhoto(id)
-      pictures[id] = nil
+    if !gone.isEmpty {
+      items.removeAll { $0.handle == handle }
+      for id in gone {
+        folder?.removePhoto(id)
+        pictures[id] = nil
+      }
+      save()
     }
-    save()
-    return gone
+    // And the ones this build couldn't read, set aside on disk.
+    return gone + (folder?.forgetUnreadable(handle: handle) ?? [])
   }
 
   /// Try a refused or waiting post again, now.
