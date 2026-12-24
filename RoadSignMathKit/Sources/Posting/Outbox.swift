@@ -399,6 +399,34 @@ public struct OutboxFolder: Sendable {
     try JSONEncoder().encode(items).write(to: index, options: .atomic)
   }
 
+  /// The account is deleted: the posts set aside as unreadable that carry
+  /// its handle leave the phone with their photos, so a later build can't
+  /// send them for whoever takes the handle next. Read as the JSON they
+  /// are, since this build can't decode them. Returns their ids, so the
+  /// drafts kept for them can go too.
+  @discardableResult
+  public func forgetUnreadable(handle: String) -> [UUID] {
+    guard let data = try? Data(contentsOf: unreadable),
+      let posts = try? JSONSerialization.jsonObject(with: data) as? [Any]
+    else { return [] }
+    let theirs: (Any) -> Bool = { ($0 as? [String: Any])?["handle"] as? String == handle }
+    let gone = posts.filter(theirs)
+    guard !gone.isEmpty else { return [] }
+    let kept = posts.filter { !theirs($0) }
+    do {
+      if kept.isEmpty {
+        try FileManager.default.removeItem(at: unreadable)
+      } else {
+        try write(kept, to: unreadable)
+      }
+    } catch {
+      return []
+    }
+    let ids = gone.compactMap { (($0 as? [String: Any])?["id"] as? String).flatMap(UUID.init(uuidString:)) }
+    for id in ids { removePhoto(id) }
+    return ids
+  }
+
   private func write(_ posts: [Any], to file: URL) throws {
     try JSONSerialization.data(withJSONObject: posts, options: [.fragmentsAllowed]).write(to: file, options: .atomic)
   }
