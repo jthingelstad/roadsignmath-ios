@@ -260,7 +260,17 @@ final class Account {
   /// Asks the server who you are, now and then; a 401 signs you out.
   func refresh() async {
     guard signedIn else { return }
-    if let me = try? await authorized({ try await client.me(token: $0) }) { remember(me) }
+    // An answer asked for before something newer was heard (a name just
+    // saved, say) would put the old back, so it's asked for again.
+    for _ in 0..<2 {
+      meHeard += 1
+      let asked = meHeard
+      guard let me = try? await authorized({ try await client.me(token: $0) }) else { break }
+      if asked > meShown {
+        remember(me, asked: asked)
+        break
+      }
+    }
     await readActivity()
   }
 
@@ -484,7 +494,15 @@ final class Account {
     }
   }
 
-  private func remember(_ me: Me) {
+  /// Each word of who you are, numbered: a read when it's asked for, a
+  /// change when it's answered.
+  @ObservationIgnored private var meHeard = 0
+  /// The number of the one shown.
+  @ObservationIgnored private var meShown = 0
+
+  private func remember(_ me: Me, asked: Int? = nil) {
+    if asked == nil { meHeard += 1 }
+    meShown = asked ?? meHeard
     let someoneElse = self.me?.handle != me.handle
     self.me = me
     defaults.set(try? JSONEncoder().encode(me), forKey: key + ":me")

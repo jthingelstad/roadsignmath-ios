@@ -9,6 +9,7 @@ struct HomeView: View {
   @Environment(Store.self) private var store
   @Environment(Account.self) private var account
   @Environment(CaptureFlow.self) private var flow
+  @Environment(\.scenePhase) private var phase
   @State private var which = HomeView.scripted()
   /// How to play has been closed, or its camera opened: a new player's
   /// card shows until then, or until they've posted a sign.
@@ -80,6 +81,10 @@ struct HomeView: View {
     .task { if store.latestLoad == .idle { await store.loadLatest() } }
     .sheet(isPresented: $showingMe) { MeView().closesForSnap() }
     .sensoryFeedback(.selection, trigger: which)
+    .onChange(of: phase) { _, now in
+      // Back from Settings, with your location allowed there perhaps.
+      if now == .active, which == .near, store.locationDenied { Task { await store.loadNear() } }
+    }
     .onChange(of: which) { _, now in
       if now == .near, store.nearLoad == .idle { Task { await store.loadNear() } }
       if now == .popular, store.popularLoad == .idle { Task { await store.loadPopular() } }
