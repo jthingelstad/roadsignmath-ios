@@ -63,6 +63,11 @@ struct RootView: View {
     .overlay(alignment: .top) { NoticeToast() }
     .onAppear {
       flow.outbox = outbox
+      // A deleted account's posts that hadn't gone leave the phone, with
+      // the drafts kept for them.
+      account.onDeleted = { [outbox, drafts = flow.drafts] handle in
+        drafts.forget(posts: outbox.forget(handle: handle))
+      }
       welcome()
     }
     // Drafts kept for posts in the outbox: off the Drafts list while the

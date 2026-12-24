@@ -117,6 +117,22 @@ final class Outbox {
     save()
   }
 
+  /// The account is deleted: its posts that hadn't gone leave the phone,
+  /// photos and all. Another player's posts stay. Returns the posts
+  /// forgotten, so the drafts kept for them can go too.
+  @discardableResult
+  func forget(handle: String) -> [UUID] {
+    let gone = items.filter { $0.handle == handle }.map(\.id)
+    guard !gone.isEmpty else { return [] }
+    items.removeAll { $0.handle == handle }
+    for id in gone {
+      folder?.removePhoto(id)
+      pictures[id] = nil
+    }
+    save()
+    return gone
+  }
+
   /// Try a refused or waiting post again, now.
   func retry(_ id: UUID) {
     guard let index = items.firstIndex(where: { $0.id == id }), items[index].posted == nil else { return }

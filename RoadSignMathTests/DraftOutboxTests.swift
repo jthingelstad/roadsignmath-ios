@@ -96,6 +96,27 @@ struct DraftOutboxTests {
     #expect(draft.post?.way == files.post.way)
     #expect(shelf.photo(of: draftID) == files.original)
   }
+
+  @Test func aDeletedAccountsPostsAndTheirDraftsLeaveThePhone() throws {
+    let files = try Handoff(refused: true)
+    let old = try #require(files.outbox.items.first)
+    let draft = try #require(files.flow.drafts.draft(for: old))
+    let other = try files.outbox.add(files.post, photo: files.upload, picture: nil, handle: "kit")
+
+    let gone = files.outbox.forget(handle: "sam")
+    files.flow.drafts.forget(posts: gone)
+
+    #expect(gone == [old.id])
+    #expect(files.outbox.items.map(\.id) == [other])
+    #expect(files.queue.load().map(\.id) == [other])
+    #expect(files.queue.photo(old.id) == nil)
+    #expect(files.queue.photo(other) == files.upload)
+    let shelf = DraftShelf(folder: files.folder)
+    shelf.follow(files.queue.load())
+    #expect(shelf.listed.isEmpty)
+    #expect(shelf.photo(of: draft.id) == nil)
+    #expect(files.outbox.forget(handle: "sam").isEmpty)
+  }
 }
 
 /// Real files and the app's queue. A signed-out account keeps all posts

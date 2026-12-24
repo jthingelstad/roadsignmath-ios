@@ -63,6 +63,13 @@ final class DraftShelf {
     all.removeAll { $0.id == id }
   }
 
+  /// The drafts kept for these posts in the outbox go, photos and all:
+  /// their account is deleted, so they aren't listed in Drafts again.
+  func forget(posts: [UUID]) {
+    let gone = Set(posts)
+    for draft in all where draft.post?.outbox.map(gone.contains) ?? false { remove(draft.id) }
+  }
+
   func photo(of id: UUID) -> Data? { folder.photo(of: id) }
 
   /// The outbox changed: drafts kept for posts now up go, and the rest of
