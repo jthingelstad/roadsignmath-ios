@@ -80,12 +80,15 @@ public struct Draft: Codable, Sendable, Hashable, Identifiable {
     return parts.joined(separator: " \u{2219} ")
   }
 
-  /// Midday of `2025-08-14` in `calendar`, so the day reads as itself
-  /// wherever the phone is.
+  /// Midday of `2025-08-14`, a Gregorian day, in `calendar`'s time zone, so
+  /// the day reads as itself wherever the phone is and whichever calendar
+  /// it keeps.
   static func noon(of day: String, calendar: Calendar) -> Date? {
     let parts = day.split(separator: "-").compactMap { Int($0) }
     guard parts.count == 3 else { return nil }
-    return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
+    var gregorian = Calendar(identifier: .gregorian)
+    gregorian.timeZone = calendar.timeZone
+    return gregorian.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
   }
 
   /// "today", "yesterday", the weekday within the week ("Saturday"), the
