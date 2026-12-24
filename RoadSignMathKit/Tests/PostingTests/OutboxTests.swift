@@ -206,6 +206,32 @@ import Testing
     #expect(fake.posts.count == 2)
   }
 
+  @Test func tryNowOnAWaitingPostStillLooksFirst() async throws {
+    let fake = Fake()
+    fake.failPosts([URLError(.timedOut)])
+    var waiting = await Delivery.attempt(item, photo: Data([1]), sender: fake.sender, now: { [start] in start })
+    #expect(waiting.choices(sending: false, canFix: false) == [.tryNow])
+
+    // The server made it; the player taps "Try now" days later.
+    fake.madeOnServer("01up1")
+    waiting.retryByPlayer(now: start)
+    #expect(waiting.unsureSince == start)
+    let late = start.addingTimeInterval(3 * 86400)
+    let found = await Delivery.attempt(waiting, photo: Data([1]), sender: fake.sender, now: { late })
+    #expect(found.posted?.slug == "ames-math")
+    #expect(fake.posts.count == 1)
+    #expect(fake.looks.count == 1)
+  }
+
+  @Test func tryAgainAfterThePlayerLookedSendsWithoutLooking() async throws {
+    var looked = item
+    looked.unsureSince = start
+    looked.state = .refused(Delivery.unsure)
+    looked.retryByPlayer(now: start)
+    #expect(looked.unsureSince == nil)
+    #expect(looked.isWaiting)
+  }
+
   @Test func aLookThatFailsWaitsAndLooksAgain() async throws {
     let fake = Fake()
     fake.failPosts([URLError(.timedOut)])
