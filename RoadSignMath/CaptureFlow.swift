@@ -89,6 +89,17 @@ final class CaptureFlow {
     }
 
     var isEmpty: Bool { self == PostForm() }
+
+    /// Adds who spotted it as typed: trimmed, cut to the server's length,
+    /// and only while there's room for one more with the poster. False
+    /// when there was nothing to add.
+    @discardableResult
+    mutating func addSpotter(_ typed: String) -> Bool {
+      let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !name.isEmpty, spotters.count < APIClient.findersMax - 1 else { return false }
+      spotters.append(name.clipped(to: APIClient.finderNameMax))
+      return true
+    }
   }
 
   /// Capture is showing.
