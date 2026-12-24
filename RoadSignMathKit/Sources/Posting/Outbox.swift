@@ -163,7 +163,7 @@ public enum Delivery {
 
   public static func attempt(
     _ item: OutboxItem, photo: Data?, sender: OutboxSender, now: @Sendable () -> Date = { .now },
-    aboutToPost: (OutboxItem) async -> Void = { _ in }
+    aboutToPost: @Sendable (OutboxItem) async -> Void = { _ in }
   ) async -> OutboxItem {
     var item = item
     item.attempts += 1
