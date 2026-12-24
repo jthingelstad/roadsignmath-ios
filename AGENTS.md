@@ -183,8 +183,9 @@ The website and the server behind it are in
     connection. It'll post on its own."), a busy server backs off (5 s to
     30 min), a rate limit waits an hour, a 401 waits for sign-in, any
     other 4xx is a refusal. A post that left the phone with no answer back
-    (a timeout, a dropped connection, a gateway error) may have made the
-    sign, so the next try first looks on the poster's own page for a sign
+    (a timeout, a dropped connection, a gateway error, or the app closed
+    while it was out: the item is saved as unsure just before it goes) may
+    have made the sign, so the next try first looks on the poster's own page for a sign
     whose photo is its upload (a sign keeps its upload's id): found, the
     post is done; not there, it goes again with the same key. However long
     the phone waited, a post is never made twice and the player never has
