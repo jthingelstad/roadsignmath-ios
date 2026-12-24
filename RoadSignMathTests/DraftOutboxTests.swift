@@ -139,6 +139,21 @@ struct DraftOutboxTests {
     #expect(flow.reviewing && flow.path == [.check, .solve, .post])
     #expect(flow.way == files.post.way)
     #expect(flow.form.title == "Edited title")
+
+    // Back on Solve with the math changed: that screen and that math stay.
+    let changed = WayDraft(tiles: files.numbers.kept, text: "82 + 8 = 90")
+    flow.path = [.check, .solve]
+    flow.draft = changed
+    flow.close()
+    #expect(flow.fix(old))
+    #expect(flow.path == [.check, .solve] && flow.way == nil)
+    #expect(flow.draft == changed)
+    // And from the camera: to Solve, never on to Post it with the old math.
+    flow.close()
+    flow.begin()
+    #expect(flow.fix(old))
+    #expect(flow.path == [.check, .solve] && flow.way == nil)
+    #expect(flow.draft == changed)
   }
 
   /// A photo slow to come from the library gives way to a shot taken, or
