@@ -1,7 +1,7 @@
 import Foundation
 
 /// The server's `/api/v1`: the public reads, signing in, and your account.
-/// Posting, solving and reporting come later, each with its own review.
+/// Posting, solving and reporting are in `Posting.swift` and `Safety.swift`.
 public struct APIClient: Sendable {
   /// The live server. Release builds always use it.
   public static let live = URL(string: "https://roadsignmath.xyz/api/v1")!
