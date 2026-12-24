@@ -377,8 +377,7 @@ struct PostView: View {
   private var spotterText: String { spotter.trimmingCharacters(in: .whitespacesAndNewlines) }
 
   private func addSpotter() {
-    guard !spotterText.isEmpty else { return }
-    withAnimation(.snappy) { flow.form.spotters.append(spotterText.clipped(to: APIClient.finderNameMax)) }
+    guard withAnimation(.snappy, { flow.form.addSpotter(spotter) }) else { return }
     spotter = ""
   }
 
@@ -546,6 +545,8 @@ struct PostView: View {
 
   private func post() async {
     guard let shot = flow.shot, let where_ = place.place, !posting else { return }
+    // A name typed without tapping + goes with the post too.
+    addSpotter()
     field = nil
     posting = true
     problem = nil

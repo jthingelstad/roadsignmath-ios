@@ -374,7 +374,8 @@ The website and the server behind it are in
   everyone (a Home card shows its first four lines); the place from
   the photo's own GPS reverse-geocoded to a town, or, when the photo has
   none, "Where was it?", a town search; the day found; who found it and
-  who spotted it; your name if you've none yet; and "Posted already?",
+  who spotted it (a name typed without tapping + is added when Post it is
+  tapped; Jamie, 2026-12-24); your name if you've none yet; and "Posted already?",
   the signs nearby with the same numbers, each with "Find another way",
   which starts from the player's own math when its numbers are all on
   that sign), `PostedView.swift` (the post
@@ -453,7 +454,9 @@ The website and the server behind it are in
   (`Store.wayAdded`) and shows "Another way!" with any badge it earned;
   another player's way written just so is "It works, and someone found it
   first", sent with "I found it too", and shows "You found it too." with
-  no badge (the editor's `mine`: a way with your name on it, yours or
+  no badge, or "That works! Someone found this way before you." when the
+  server names no one (`by` null: a player you blocked; Jamie, 2026-12-24)
+  (the editor's `mine`: a way with your name on it, yours or
   found too, can't be sent again). The same way in another order still
   reads as taken. Each way there and on the sign page carries "Also found
   by …"; On your signs says "Pat found it too on Twin Lakes". `Views/HeartButton.swift` is a sign's heart and count, on

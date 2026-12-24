@@ -338,11 +338,11 @@ struct AnotherWayView: View {
           .padding(.top, 28)
           .accessibilityHidden(true)
         VStack(spacing: 6) {
-          Text(wasFoundToo ? "You found it too." : "Another way!")
+          Text(Self.doneTitle(foundToo: wasFoundToo, way: mine))
             .face(.title)
             .foregroundStyle(Color.ink)
             .accessibilityAddTraits(.isHeader)
-          Text(wasFoundToo ? foundTooWords(mine, on: answer.sign) : answer.ways.count == 2 ? "\(answer.sign.title) has two ways now." : "\(answer.sign.title) has \(answer.ways.count) ways now.")
+          Text(wasFoundToo ? Self.foundTooWords(mine, on: answer.sign.title) : Self.waysNow(answer.ways.count, on: answer.sign.title))
             .face(.body)
             .foregroundStyle(Color.ink2)
             .multilineTextAlignment(.center)
@@ -366,15 +366,32 @@ struct AnotherWayView: View {
     }
   }
 
+  /// "You found it too.", or only that it works when the way is by someone
+  /// you can't see (you blocked them): the server names no one, and the
+  /// way isn't on the sign for you.
+  static func doneTitle(foundToo: Bool, way: Way?) -> String {
+    guard foundToo else { return "Another way!" }
+    return way?.by == nil ? "That works!" : "You found it too."
+  }
+
   /// "Same as Jamie’s way on Twin Lakes. Your name is on it now."
-  private func foundTooWords(_ way: Way?, on sign: Sign) -> String {
-    guard let owner = way?.by?.name else { return "Your name is on that way on \(sign.title) now." }
-    return "Same as \(owner)’s way on \(sign.title). Your name is on it now."
+  static func foundTooWords(_ way: Way?, on title: String) -> String {
+    guard let owner = way?.by?.name else { return "Someone found this way before you." }
+    return "Same as \(owner)’s way on \(title). Your name is on it now."
+  }
+
+  /// "Twin Lakes has two ways now.", counting the ways you can see.
+  static func waysNow(_ count: Int, on title: String) -> String {
+    switch count {
+    case 1: "\(title) has one way now."
+    case 2: "\(title) has two ways now."
+    default: "\(title) has \(count) ways now."
+    }
   }
 
   /// The badges the way earned flip in, then count as seen.
   private func celebrate(_ badges: [EarnedBadge]) {
-    AccessibilityNotification.Announcement(wasFoundToo ? "You found it too." : "Another way!").post()
+    AccessibilityNotification.Announcement(Self.doneTitle(foundToo: wasFoundToo, way: solvedWay)).post()
     guard !badges.isEmpty else { return }
     Task {
       try? await Task.sleep(for: .milliseconds(still ? 300 : 650))
