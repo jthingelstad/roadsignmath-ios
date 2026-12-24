@@ -230,7 +230,11 @@ final class Outbox {
     {
       sending = due.id
       let photo = folder?.photo(due.id)
-      let done = await Delivery.attempt(due, photo: photo, sender: sender)
+      let done = await Delivery.attempt(
+        due, photo: photo, sender: sender,
+        aboutToPost: { [weak self] item in
+          await self?.keep(item)
+        })
       sending = nil
       guard let index = items.firstIndex(where: { $0.id == due.id }) else { continue }
       items[index] = done
@@ -240,6 +244,13 @@ final class Outbox {
       }
       save()
     }
+  }
+
+  /// The post as it is just before it goes, on disk.
+  private func keep(_ item: OutboxItem) {
+    guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+    items[index] = item
+    save()
   }
 
   private func schedule() {

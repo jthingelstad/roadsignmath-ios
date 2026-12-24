@@ -263,6 +263,34 @@ import Testing
     #expect(first.unsureSince == nil)
   }
 
+  @Test func aPostIsKeptAsUnsureBeforeItGoes() async throws {
+    let fake = Fake()
+    let kept = Kept()
+    let done = await Delivery.attempt(
+      item, photo: Data([1]), sender: fake.sender, now: { [start] in start }, aboutToPost: { await kept.keep($0) })
+    #expect(done.posted != nil)
+    #expect(done.unsureSince == nil)
+    let onDisk = try #require(await kept.item)
+    #expect(onDisk.unsureSince == start)
+    #expect(onDisk.uploadId == "01up1")
+
+    // The app was ended before the answer: days later it finds the sign.
+    fake.madeOnServer("01up1")
+    let late = start.addingTimeInterval(3 * 86400)
+    let found = await Delivery.attempt(onDisk, photo: Data([1]), sender: fake.sender, now: { late })
+    #expect(found.posted != nil)
+    #expect(fake.posts.count == 1)
+  }
+
+  @Test func aLookThatFoundNothingDoesNotEndTheDoubt() async throws {
+    let fake = Fake()
+    fake.failPosts([URLError(.timedOut), URLError(.notConnectedToInternet)])
+    let first = await Delivery.attempt(item, photo: Data([1]), sender: fake.sender, now: { [start] in start })
+    let second = await Delivery.attempt(first, photo: Data([1]), sender: fake.sender, now: { [start] in start })
+    #expect(second.unsureSince == start)
+    #expect(Delivery.Outcome.unanswered(SignedOut()))
+  }
+
   @Test func theFolderKeepsPostsAndPhotos() throws {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("outbox-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: url) }
@@ -355,4 +383,9 @@ final class Fake: Sendable {
       """
     return try APIClient.decoder.decode(SignDetail.self, from: Data(json.utf8))
   }
+}
+
+private actor Kept {
+  var item: OutboxItem?
+  func keep(_ item: OutboxItem) { self.item = item }
 }
