@@ -15,7 +15,7 @@
 		<string>LaunchGround</string>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>To photograph road signs and read their numbers. A photo stays on this iPhone unless you post it.</string>
+	<string>To photograph road signs and read their numbers, and to take your profile photo. A photo stays on this iPhone unless you post it or save it as your profile photo.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>To show the signs found nearest you. Only while Near you is open; your place is never sent with anything you post.</string>
 	<key>CFBundleURLTypes</key>
