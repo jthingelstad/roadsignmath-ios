@@ -75,11 +75,12 @@ extension Sign {
   /// "Sep 2025".
   var foundMonth: String { foundDate?.formatted(.dateTime.month(.abbreviated).year()) ?? foundOn }
 
-  /// The day found, at noon in the phone's calendar, only for formatting.
+  /// The day found, at noon where the phone is, only for formatting. The
+  /// server's day is Gregorian, whatever calendar the phone keeps.
   private var foundDate: Date? {
     guard var day = foundDay else { return nil }
     day.hour = 12
-    return Calendar.current.date(from: day)
+    return Calendar(identifier: .gregorian).date(from: day)
   }
 
   /// "One way so far", "3 ways so far".

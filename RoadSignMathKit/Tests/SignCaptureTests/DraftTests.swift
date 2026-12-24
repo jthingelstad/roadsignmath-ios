@@ -256,6 +256,17 @@ import Testing
     let older = Draft(source: .library, takenAt: takenAt, numbers: nil, way: nil, place: "Ames, IA")
     #expect(older.details(now: now, calendar: utc).hasPrefix("Taken Aug 15"))
   }
+
+  @Test(arguments: [Calendar.Identifier.buddhist, .japanese, .islamicUmmAlQura])
+  func aPhotosDayIsGregorianOnAnyPhone(_ kept: Calendar.Identifier) {
+    var phone = Calendar(identifier: kept)
+    phone.timeZone = central.timeZone
+    phone.locale = central.locale
+    let day = central.dateComponents([.year, .month, .day], from: now)
+    let today = "\(day.year!)-\(day.month!)-\(day.day!)"
+    let draft = Draft(source: .library, takenAt: now, takenOn: today, numbers: nil, way: nil, place: "Ames, IA")
+    #expect(draft.details(now: now, calendar: phone).hasPrefix("Taken today"))
+  }
 }
 
 /// What Post it had, kept with a draft.
