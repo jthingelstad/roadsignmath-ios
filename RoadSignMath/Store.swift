@@ -126,6 +126,14 @@ final class Store {
 
   var hasMore: Bool { nextCursor != nil }
 
+  /// Each read of Latest's first page, numbered, so a slow one can't land
+  /// over a newer one; and the newest shown.
+  @ObservationIgnored private var latestReads = 0
+  @ObservationIgnored private var latestShown = 0
+  /// The same for the map.
+  @ObservationIgnored private var mapReads = 0
+  @ObservationIgnored private var mapShown = 0
+
   func loadLatest() async {
     if latestLoad == .loading { return }
     // Opening: the signs kept from last time show while the server is read.
@@ -136,6 +144,8 @@ final class Store {
       latestKept = true
     }
     if latest.isEmpty { latestLoad = .loading }
+    latestReads += 1
+    let mine = latestReads
     let started = Date()
     do {
       #if DEBUG
@@ -143,7 +153,10 @@ final class Store {
         if Script.flag("RSMNoSignal") { throw URLError(.notConnectedToInternet) }
       #endif
       let page = try await read { try await self.client.signs(limit: 20, token: $0) }
-      latest = page.signs
+      // A read begun after this one has answered already.
+      guard mine > latestShown else { return }
+      latestShown = mine
+      latest = page.signs.filter { !gone.contains($0.id) }
       settleHearts(page.signs, readAt: started)
       nextCursor = page.nextCursor
       // A later page still being read belongs to the feed this replaced.
@@ -157,6 +170,7 @@ final class Store {
       moreFailed = nil
       keepLatest()
     } catch {
+      guard mine > latestShown else { return }
       if Self.cancelled(error) {
         // Read again when Home next shows, even over the kept signs.
         latestLoad = latest.isEmpty || latestKept ? .idle : .loaded
@@ -199,7 +213,7 @@ final class Store {
       guard generation == feedGeneration else { return }
       settleHearts(page.signs, readAt: started)
       let seen = Set(latest.map(\.id))
-      latest += page.signs.filter { !seen.contains($0.id) }
+      latest += page.signs.filter { !seen.contains($0.id) && !gone.contains($0.id) }
       nextCursor = page.nextCursor
     } catch {
       // A read Home gave up on (it went away) tries again when it's back.
@@ -213,7 +227,8 @@ final class Store {
     switch await locate() {
     case .denied:
       locationDenied = true
-      nearLoad = .loaded
+      // Asked again when Near you is next looked at, in case it's allowed.
+      nearLoad = .idle
     case .unavailable:
       nearLoad = .failed("Couldn’t tell where you are just now.")
     case .found(let place):
@@ -222,7 +237,7 @@ final class Store {
       do {
         near = try await read {
           try await self.client.signs(nearLatitude: place.coordinate.latitude, longitude: place.coordinate.longitude, token: $0)
-        }
+        }.filter { !gone.contains($0.id) }
         settleHearts(near, readAt: started)
         nearLoad = .loaded
       } catch {
@@ -234,12 +249,17 @@ final class Store {
   func loadMap() async {
     if mapLoad == .loading { return }
     if pins.isEmpty { mapLoad = .loading }
+    mapReads += 1
+    let mine = mapReads
     do {
       let map = try await read { try await self.client.map(token: $0) }
-      pins = map.pins
+      guard mine > mapShown else { return }
+      mapShown = mine
+      pins = map.pins.filter { !gone.contains($0.id) }
       years = map.years
       mapLoad = .loaded
     } catch {
+      guard mine > mapShown else { return }
       mapLoad = !pins.isEmpty ? .loaded : Self.cancelled(error) ? .idle : .failed(Self.say(error))
     }
   }
@@ -286,7 +306,7 @@ final class Store {
     popularLoad = .loading
     let started = Date()
     do {
-      popular = try await read { try await self.client.popularSigns(token: $0) }
+      popular = try await read { try await self.client.popularSigns(token: $0) }.filter { !gone.contains($0.id) }
       settleHearts(popular, readAt: started)
       popularLoad = .loaded
     } catch {
@@ -299,7 +319,7 @@ final class Store {
     complexLoad = .loading
     let started = Date()
     do {
-      complex = try await read { try await self.client.complexSigns(token: $0) }
+      complex = try await read { try await self.client.complexSigns(token: $0) }.filter { !gone.contains($0.id) }
       settleHearts(complex, readAt: started)
       complexLoad = .loaded
     } catch {
@@ -496,10 +516,13 @@ final class Store {
   /// A read with your token when signed in. A 401 tells `Account`, which
   /// checks and signs out if the token has ended, and reads again without.
   /// An answer read as someone who has since signed out (or in) would show
-  /// their hearts, so it's read again as whoever is signed in now.
+  /// their hearts, so it's read again as whoever is signed in now; one
+  /// from before a player was blocked or unblocked is read again too, so a
+  /// blocked player's signs don't come back with it.
   private func read<T>(_ work: (String?) async throws -> T) async throws -> T {
     for _ in 0..<3 {
       let token = account?.readToken
+      let blocks = blockChanges
       let answer: T
       if let token {
         do {
@@ -511,7 +534,7 @@ final class Store {
       } else {
         answer = try await work(nil)
       }
-      if account?.readToken == token { return answer }
+      if account?.readToken == token, blockChanges == blocks { return answer }
     }
     throw CancellationError()
   }

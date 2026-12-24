@@ -1,12 +1,46 @@
 import CoreLocation
 import Foundation
 import RoadSignMathAPI
+import Synchronization
 import Testing
 
 @testable import RoadSignMath
 
 @MainActor
 struct StoreFeedTests {
+  @Test func nearYouAsksAgainAfterLocationWasOff() async throws {
+    let base = try #require(URL(string: "https://\(UUID().uuidString).invalid/api/v1"))
+    let store = Store(client: APIClient(base: base))
+    await store.loadNear { .denied }
+    #expect(store.locationDenied)
+    #expect(store.nearLoad == .idle)
+  }
+
+  /// A read of Latest that comes back after a newer one doesn't put the
+  /// older signs back.
+  @Test func aSlowReadOfLatestDoesNotReplaceANewerOne() async throws {
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [SlowSecondRead.self]
+    let session = URLSession(configuration: config)
+    let base = try #require(URL(string: "https://\(UUID().uuidString).invalid/api/v1"))
+    defer {
+      session.invalidateAndCancel()
+      KeptFeedFile.standard(server: base)?.clear()
+    }
+    let store = Store(client: APIClient(base: base, session: session))
+    await store.loadLatest()
+    #expect(store.latest.map(\.id) == ["read-1"])
+    let slow = Task { await store.loadLatest() }
+    let deadline = ContinuousClock.now + .seconds(10)
+    while SlowSecondRead.reads.withLock({ $0 }) < 2, ContinuousClock.now < deadline {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    await store.loadLatest()
+    #expect(store.latest.map(\.id) == ["read-3"])
+    await slow.value
+    #expect(store.latest.map(\.id) == ["read-3"])
+  }
+
   @Test func changedSignsUpdateEveryCachedCopy() async throws {
     let config = URLSessionConfiguration.ephemeral
     config.protocolClasses = [FeedResponses.self]
@@ -110,6 +144,44 @@ private final class FeedResponses: URLProtocol {
     client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
     client?.urlProtocol(self, didLoad: Data(body.utf8))
     client?.urlProtocolDidFinishLoading(self)
+  }
+
+  override func stopLoading() {}
+}
+
+/// Latest answered with a sign named for the read's number, the second read
+/// half a second late. Only one test may use it.
+private final class SlowSecondRead: URLProtocol, @unchecked Sendable {
+  static let reads = Mutex(0)
+
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+  override func startLoading() {
+    guard let url = request.url, url.path == "/api/v1/signs" else {
+      client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+      return
+    }
+    let read = Self.reads.withLock {
+      $0 += 1
+      return $0
+    }
+    let answer = {
+      let body = """
+        {"signs":[{"id":"read-\(read)","slug":"read-\(read)","title":"Exit sign","url":"https://example.invalid/signs/read-\(read)",
+         "found_on":"2026-10-30","posted_at":"2026-10-30T12:00:00Z","place":{"label":"Ames","approximate":true},
+         "photos":[],"finders":[],"way_count":0,"visibility":"shown","ways":[]}]}
+        """
+      let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+      self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+      self.client?.urlProtocol(self, didLoad: Data(body.utf8))
+      self.client?.urlProtocolDidFinishLoading(self)
+    }
+    if read == 2 {
+      DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { answer() }
+    } else {
+      answer()
+    }
   }
 
   override func stopLoading() {}
