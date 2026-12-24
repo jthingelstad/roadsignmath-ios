@@ -50,6 +50,9 @@ final class Account {
   /// A word for the person after something happened on its own: signed
   /// out by the server, account deleted.
   var notice: String?
+  /// Called with the handle once its account is deleted on the server:
+  /// the outbox and Drafts drop what they kept for it.
+  @ObservationIgnored var onDeleted: ((String) -> Void)?
   /// The badges you've seen on this phone, per handle, so a new one gets
   /// a dot until it's looked at. Nil until your badges are first read.
   private(set) var seenBadges: SeenBadges?
@@ -436,9 +439,18 @@ final class Account {
     if let ending { try? await client.signOut(token: ending) }
   }
 
-  /// Deletes the account and everything it made, then signs out.
+  /// Deletes the account and everything it made, then signs out. What
+  /// this phone kept for the handle goes too: its posts that hadn't gone
+  /// (through `onDeleted`) and what it had seen, so nothing of the
+  /// account is left here for whoever takes the handle next.
   func deleteAccount() async throws {
+    let handle = me?.handle
     try await authorized { try await client.deleteMe(token: $0) }
+    if let handle {
+      defaults.removeObject(forKey: seenKey(handle))
+      defaults.removeObject(forKey: activityKey(handle))
+      onDeleted?(handle)
+    }
     forget()
     notice = "Your account is deleted. Thanks for playing."
   }
