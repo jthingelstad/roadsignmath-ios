@@ -315,7 +315,10 @@ struct SignView: View {
 
   private func load(fresh: Bool = false) async {
     do {
-      detail = try await store.detail(id, fresh: fresh)
+      // What was read before shows at once, and the sign is read again behind
+      // it: its ways and finders change while the app is open.
+      if !fresh, let kept = store.keptDetail(id) { detail = kept }
+      detail = try await store.detail(id, fresh: true)
       failed = nil
       // The poster's name for "Block Sam", when they aren't a finder; a
       // link can open a sign before Home has read the players.

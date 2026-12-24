@@ -267,6 +267,9 @@ final class Store {
     players[me.handle] = player
   }
 
+  /// A sign as last read, to show while it's read again.
+  func keptDetail(_ id: String) -> SignDetail? { details[id] }
+
   /// A sign with its ways, kept once read.
   func detail(_ id: String, fresh: Bool = false) async throws -> SignDetail {
     if !fresh, let kept = details[id] { return kept }

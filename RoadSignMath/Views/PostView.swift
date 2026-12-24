@@ -589,7 +589,7 @@ struct PostView: View {
   private func start() async {
     guard !started, let shot = flow.shot else { return }
     started = true
-    if let day = flow.form.foundOn ?? shot.foundOn, let date = PostView.date(day) { foundOn = min(date, .now) }
+    if let day = flow.form.foundOn ?? shot.foundOn, let date = PostView.date(day) { foundOn = max(PostView.firstDay, min(date, .now)) }
     if store.players.isEmpty { Task { await store.loadPlayers() } }
     script()
     // A town picked before (stepped aside, saved for later, or the post

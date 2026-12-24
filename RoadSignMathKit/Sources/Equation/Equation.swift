@@ -436,8 +436,26 @@ private struct Parser {
 private enum Value {
   /// n/d in lowest terms, d > 0.
   case exact(BigInt, BigInt)
-  case approximate(Double)
+  /// A float, and the size its rounding is relative to: √2 − √2 is off by a rounding of √2, not of 0,
+  /// and √5 ÷ 10000000000 by one of itself.
+  case approximate(Double, scale: Double)
+
+  var isZero: Bool {
+    if case .exact(let n, _) = self { return n.isZero }
+    return false
+  }
+
+  var scale: Double {
+    if case .approximate(_, let scale) = self { return scale }
+    return abs(toFloat(self))
+  }
+
+  static let zero = Value.exact(BigInt(0), .one)
+  static let one = Value.exact(.one, .one)
 }
+
+/// How far apart two floats may be, against their scale. A few hundred times a double's own rounding.
+private let tolerance = 1e-13
 
 private struct MathError: Error {
   let code: EquationError
@@ -463,7 +481,7 @@ private func rational(_ n: BigInt, _ d: BigInt) throws(MathError) -> Value {
 /// ∞/∞; one beyond the float range is ±∞.
 private func toFloat(_ v: Value) -> Double {
   switch v {
-  case .approximate(let x):
+  case .approximate(let x, _):
     return x
   case .exact(var n, var d):
     let shift = min(n.bitCount, d.bitCount) - 1000
@@ -475,9 +493,19 @@ private func toFloat(_ v: Value) -> Double {
   }
 }
 
-private func float(_ x: Double) throws(MathError) -> Value {
-  if !x.isFinite { throw .tooBig }
-  return .approximate(x)
+/// A float result. One within its own rounding of 0 is 0, so √2 × √2 − 2 is exactly nothing.
+private func float(_ x: Double, scale: Double) throws(MathError) -> Value {
+  if scale.isNaN { throw .tooBig }
+  let scale = max(scale, abs(x))
+  if !scale.isFinite || scale == 0 { throw .tooBig }
+  return abs(x) <= tolerance * scale ? .zero : .approximate(x, scale: scale)
+}
+
+/// A root or power squeezed against 1 has lost the digits that tell it from another (thirty √ before
+/// 35 and before 82), so it can't be checked.
+private func apartFromOne(_ x: Double, scale: Double) throws(MathError) -> Value {
+  if abs(x - 1) < 1e-6 { throw .tooBig }
+  return try float(x, scale: scale)
 }
 
 private func parseNumber(_ text: String) throws(MathError) -> Value {
@@ -516,7 +544,7 @@ private func evaluate(_ node: MathNode) throws(MathError) -> Value {
 private func negate(_ a: Value) throws(MathError) -> Value {
   switch a {
   case .exact(let n, let d): return try rational(-n, d)
-  case .approximate(let x): return try float(-x)
+  case .approximate(let x, let scale): return try float(-x, scale: scale)
   }
 }
 
@@ -533,13 +561,16 @@ private func combine(_ op: MathOperator, _ a: Value, _ b: Value) throws(MathErro
   }
   let x = toFloat(a)
   let y = toFloat(b)
-  if op == .divide && abs(y) < 1e-12 { throw .divideByZero }
   switch op {
-  case .add: return try float(x + y)
-  case .subtract: return try float(x - y)
-  case .multiply: return try float(x * y)
-  default: return try float(x / y)
+  case .add: return try float(x + y, scale: max(a.scale, b.scale))
+  case .subtract: return try float(x - y, scale: max(a.scale, b.scale))
+  default: break
   }
+  // Nothing times or over anything is nothing; every other product here is not.
+  if op == .divide && b.isZero { throw .divideByZero }
+  if a.isZero || b.isZero { return .zero }
+  if op == .multiply { return try float(x * y, scale: max(a.scale * abs(y), abs(x) * b.scale)) }
+  return try float(x / y, scale: max(a.scale / abs(y), abs(x / y) * b.scale / abs(y)))
 }
 
 @inline(never)
@@ -558,16 +589,26 @@ private func power(_ a: Value, _ b: Value) throws(MathError) -> Value {
     if an.isNegative && power * (an.bitCount - 1) + 1 > EquationChecker.maxBits { throw .tooBig }
     return bn.isNegative ? try rational(ad.power(power), an.power(power)) : try rational(an.power(power), ad.power(power))
   }
-  let r = JSNumber.pow(toFloat(a), toFloat(b))
+  let x = toFloat(a)
+  let y = toFloat(b)
+  let r = JSNumber.pow(x, y)
   if r.isNaN { throw MathError(code: .notReal, message: "That power has no real answer") }
-  return try float(r)
+  // 0 and 1 to any power, and anything to the power 0, are exact.
+  if a.isZero {
+    if y < 0 { throw .divideByZero }
+    return y == 0 ? .one : a
+  }
+  if case .exact(let n, let d) = a, n == d { return a }
+  if b.isZero { return .one }
+  let size = abs(x)
+  return try apartFromOne(r, scale: abs(r) * max(abs(y) * a.scale / size, abs(log(size)) * b.scale))
 }
 
 @inline(never)
 private func squareRoot(_ a: Value) throws(MathError) -> Value {
   let negative = switch a {
   case .exact(let n, _): n.isNegative
-  case .approximate(let x): x < 0
+  case .approximate(let x, _): x < 0
   }
   if negative { throw MathError(code: .notReal, message: "There is no square root of a negative number") }
   if case .exact(let n, let d) = a {
@@ -575,7 +616,8 @@ private func squareRoot(_ a: Value) throws(MathError) -> Value {
     let rd = isqrt(d)
     if rn * rn == n && rd * rd == d { return try rational(rn, rd) }
   }
-  return try float(toFloat(a).squareRoot())
+  let r = toFloat(a).squareRoot()
+  return try apartFromOne(r, scale: a.scale / r)
 }
 
 @inline(never)
@@ -600,13 +642,13 @@ private func equal(_ a: Value, _ b: Value) -> Bool {
   let y = toFloat(b)
   // An exact side beyond the float range can't equal an approximate one, which is always finite.
   if !x.isFinite || !y.isFinite { return false }
-  return abs(x - y) <= 1e-9 * max(1, abs(x), abs(y))
+  return abs(x - y) <= tolerance * max(a.scale, b.scale)
 }
 
 /// How a side's value reads to a person: "2", "-3", "0.75", "1/3", "≈1.41421".
 private func valueText(_ v: Value) -> String {
   switch v {
-  case .approximate(let x):
+  case .approximate(let x, _):
     return "≈" + JSNumber.roundedString(x, significantDigits: 6)
   case .exact(let n, let d):
     if d == .one { return n.description }

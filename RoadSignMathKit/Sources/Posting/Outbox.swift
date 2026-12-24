@@ -162,12 +162,14 @@ public enum Delivery {
   static let busy = "Road Sign Math isn’t answering just now. It’ll try again on its own."
 
   public static func attempt(
-    _ item: OutboxItem, photo: Data?, sender: OutboxSender, now: @Sendable () -> Date = { .now }
+    _ item: OutboxItem, photo: Data?, sender: OutboxSender, now: @Sendable () -> Date = { .now },
+    aboutToPost: (OutboxItem) async -> Void = { _ in }
   ) async -> OutboxItem {
     var item = item
     item.attempts += 1
     var uploadedNow = false
     var sent = false
+    var earlier: Date?
     if item.unsureSince != nil {
       // The last try went and no answer came back: the sign may be made.
       // Look for it on the poster's page before sending again, so a post
@@ -181,9 +183,10 @@ public enum Delivery {
           item.state = settled(sign)
           return item
         }
-        // Not there: that try made no sign, so sending again is safe. (One
-        // still being made answers the same key with "still being made".)
-        item.unsureSince = nil
+        // Not there: sending again is safe while the key is the same and
+        // fresh (one still being made answers it with "still being made").
+        // `unsureSince` stays, so a later try looks again: this look may
+        // have come before that sign was up.
       } catch {
         switch Outcome(error) {
         case .signIn:
@@ -207,15 +210,23 @@ public enum Delivery {
         let upload = try await sender.upload(photo)
         item.uploadId = upload.id
         item.uploadedAt = now()
+        item.unsureSince = nil
         uploadedNow = true
       }
       item.post.photoIds = [item.uploadId!]
+      // Kept before it goes: the app can be ended while the post is on its
+      // way, and must look for the sign when it's next opened.
+      earlier = item.unsureSince
+      item.unsureSince = earlier ?? now()
+      await aboutToPost(item)
       sent = true
       let detail = try await sender.post(item.post, item.key)
+      item.unsureSince = nil
       item.state = settled(detail.sign, unlocked: detail.unlocked)
       return item
     } catch {
-      if sent, item.unsureSince == nil, Outcome.unanswered(error) { item.unsureSince = now() }
+      // An answer, or a request that never left: no more unsure than before.
+      if sent, !Outcome.unanswered(error) { item.unsureSince = earlier }
       switch Outcome(error) {
       case .later(let problem, let wait):
         item.state = .waiting(problem: problem)
@@ -227,6 +238,7 @@ public enum Delivery {
         // fresh upload is refused the same way, say so.
         item.uploadId = nil
         item.uploadedAt = nil
+        item.unsureSince = nil
         if uploadedNow {
           item.state = .refused(message)
         } else {
@@ -296,7 +308,8 @@ public enum Delivery {
     static func unanswered(_ error: any Error) -> Bool {
       switch error {
       case is SignedOut:
-        return false
+        // Signing out while a post is on its way drops the answer it got.
+        return true
       case let error as APIError:
         return error.status == 0 || (error.status >= 500 && error.code.hasPrefix("http_"))
       case let error as URLError:
