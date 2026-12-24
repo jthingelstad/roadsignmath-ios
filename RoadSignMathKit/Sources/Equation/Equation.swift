@@ -597,6 +597,7 @@ private func power(_ a: Value, _ b: Value) throws(MathError) -> Value {
     if an.isNegative && power * (an.bitCount - 1) + 1 > EquationChecker.maxBits { throw .tooBig }
     return bn.isNegative ? try rational(ad.power(power), an.power(power)) : try rational(an.power(power), ad.power(power))
   }
+  if case .exact(let n, let d) = b, n == d { return a }
   let x = toFloat(a)
   let y = toFloat(b)
   let r = JSNumber.pow(x, y)
