@@ -39,10 +39,21 @@ final class CaptureFlow {
     /// When it was taken: the shutter for the camera, the photo's own clock
     /// for one from the library (nil when it doesn't say).
     let takenAt: Date?
+    /// The day found, `2025-09-01`: a draft's as it was kept, else the
+    /// photo's own day, else the day taken here. Settled as the shot opens,
+    /// so a road trip across time zones doesn't move it.
+    let foundOn: String?
 
-    /// The day found, `2025-09-01`: the photo's own day, else the day taken
-    /// here.
-    var foundOn: String? {
+    init(file: PhotoFile, picture: UIImage, readable: CGImage, source: Source, takenAt: Date?, keptDay: String? = nil) {
+      self.file = file
+      self.picture = picture
+      self.readable = readable
+      self.source = source
+      self.takenAt = takenAt
+      foundOn = keptDay ?? Shot.day(file: file, source: source, takenAt: takenAt)
+    }
+
+    private static func day(file: PhotoFile, source: Source, takenAt: Date?) -> String? {
       if source != .camera, let day = file.facts.takenOn { return day }
       guard let takenAt else { return nil }
       // Gregorian whatever the phone's calendar, in the phone's time zone.
@@ -95,7 +106,12 @@ final class CaptureFlow {
   var path: [Stop] = [] {
     // A way belongs to the one trip to posting it was set for: back out of
     // posting (to Solve, or to Check and "Post unsolved") and it's gone.
-    didSet { if !path.contains(.post) { way = nil } }
+    didSet {
+      if !path.contains(.post) { way = nil }
+      // Going on with this shot: a photo still on its way from the library
+      // no longer takes its place.
+      if !path.isEmpty { dropPick() }
+    }
   }
   /// The camera shows the shot with its numbers boxed, not the live view.
   var reviewing = false
@@ -110,6 +126,10 @@ final class CaptureFlow {
   var way: String?
   /// A photo is being opened, after the shutter or the picker.
   private(set) var opening = false
+  /// A photo picked is on its way from the library, which can take a while
+  /// when it's in iCloud.
+  private(set) var picking = false
+  @ObservationIgnored private var picks = 0
   /// A photo that couldn't be opened, said on the camera.
   var problem: String?
   /// Signs saved for later, on this phone.
@@ -161,6 +181,32 @@ final class CaptureFlow {
     open = false
   }
 
+  /// A photo picked from the library: taken once `load` has it. A shot
+  /// taken, picked or gone on with meanwhile is the one the player wants,
+  /// so this one is let go.
+  func pick(_ load: @escaping @MainActor () async -> Data?) {
+    picks += 1
+    let mine = picks
+    picking = true
+    problem = nil
+    Task {
+      let data = await load()
+      guard mine == picks else { return }
+      picking = false
+      if let data {
+        take(data, from: .library)
+      } else {
+        problem = "That photo couldn’t be opened. Try another one."
+      }
+    }
+  }
+
+  private func dropPick() {
+    guard picking else { return }
+    picks += 1
+    picking = false
+  }
+
   /// A photo from the camera, the library or the sample: opened, shown
   /// with its numbers boxed as they're read.
   func take(_ data: Data, from source: Source, at time: Date? = nil) {
@@ -193,7 +239,18 @@ final class CaptureFlow {
   func fix(_ item: OutboxItem) -> Bool {
     guard let saved = drafts.draft(for: item) else { return false }
     if fixing == item.id, shot != nil {
+      // Already open in Capture: back to Post it as it was left, or from
+      // the camera's review, with its way when the numbers are the same.
+      aside = true
       begin()
+      reviewing = true
+      if !path.contains(.post) {
+        var stops: [Stop] = draft == nil ? [.check] : [.check, .solve]
+        let same = saved.numbers == numbers
+        if same { stops.append(.post) }
+        path = stops
+        if same { way = saved.post?.way }
+      }
       return true
     }
     if shot != nil, !path.contains(where: { if case .posted = $0 { true } else { false } }) {
@@ -204,7 +261,18 @@ final class CaptureFlow {
     return true
   }
 
+  /// "Fix the post" on the screen after Post it, with the shot still open:
+  /// back to Post it with the server's words. Posting again replaces the
+  /// refused post and updates its draft, as from Home's note.
+  func fixPosted(_ item: OutboxItem) {
+    fixing = item.id
+    refusal = item.refusal
+    draftID = drafts.draft(for: item)?.id
+    if path.last == .posted(item.id) { path.removeLast() }
+  }
+
   private func open(_ data: Data, from source: Source, at time: Date?, resuming saved: Draft?) {
+    dropPick()
     generation += 1
     let mine = generation
     work?.cancel()
@@ -225,7 +293,7 @@ final class CaptureFlow {
       }
       shot = Shot(
         file: file, picture: UIImage(cgImage: show), readable: read, source: source,
-        takenAt: source == .camera ? (time ?? .now) : file.facts.takenAt)
+        takenAt: source == .camera ? (time ?? .now) : file.facts.takenAt, keptDay: saved?.takenOn)
       draftID = saved?.id
       draftPlace = saved?.place
       numbers = saved?.numbers ?? NumberList()

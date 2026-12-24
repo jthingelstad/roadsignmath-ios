@@ -88,13 +88,7 @@ private struct CameraView: View {
     .onChange(of: picked) { _, item in
       guard let item else { return }
       picked = nil
-      Task {
-        if let data = try? await item.loadTransferable(type: Data.self) {
-          flow.take(data, from: .library)
-        } else {
-          flow.problem = "That photo couldn’t be opened. Try another one."
-        }
-      }
+      flow.pick { try? await item.loadTransferable(type: Data.self) }
     }
     .sensoryFeedback(.success, trigger: flow.reading) { _, now in now == .read }
     .sensoryFeedback(.success, trigger: saves)
@@ -137,7 +131,7 @@ private struct CameraView: View {
         }
         .transition(.opacity)
       }
-      if flow.opening {
+      if flow.opening || flow.picking {
         ProgressView().tint(.white).controlSize(.large)
       }
     }

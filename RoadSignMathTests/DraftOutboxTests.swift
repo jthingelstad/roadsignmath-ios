@@ -97,6 +97,90 @@ struct DraftOutboxTests {
     #expect(shelf.photo(of: draftID) == files.original)
   }
 
+  /// "Fix the post" on the screen after Post it: the same post again, not
+  /// a second one, with the server's words and its draft.
+  @Test func fixingFromThePostedScreenReplacesThatPost() async throws {
+    let files = try Handoff(refused: true)
+    let old = try #require(files.outbox.items.first)
+    let flow = files.flow
+    flow.take(files.original, from: .sample)
+    try await files.waitForPhoto()
+    flow.numbers = files.numbers
+    flow.form.title = files.post.title
+    flow.path = [.check, .post, .posted(old.id)]
+    flow.way = files.post.way
+
+    flow.fixPosted(old)
+    #expect(flow.path == [.check, .post])
+    #expect(flow.way == files.post.way)
+    #expect(flow.refusal == "Try a different title.")
+    let draftID = try #require(flow.draftID)
+
+    flow.form.title = "Another title"
+    let id = try files.send()
+    #expect(files.outbox.items.map(\.id) == [id])
+    #expect(DraftFolder(folder: files.folder.folder).all().map(\.id) == [draftID])
+  }
+
+  @Test func fixingAgainComesBackToPostIt() async throws {
+    let files = try Handoff(refused: true)
+    let old = try await files.openRefusal()
+    let flow = files.flow
+    #expect(flow.path.last == .post)
+    flow.form.title = "Edited title"
+    flow.close()
+    #expect(flow.fix(old))
+    #expect(flow.open && flow.path.last == .post && flow.way == files.post.way)
+    // The camera opened meanwhile, which leaves Post it.
+    flow.close()
+    flow.begin()
+    #expect(flow.path.isEmpty && flow.way == nil)
+    #expect(flow.fix(old))
+    #expect(flow.reviewing && flow.path == [.check, .solve, .post])
+    #expect(flow.way == files.post.way)
+    #expect(flow.form.title == "Edited title")
+  }
+
+  /// A photo slow to come from the library gives way to a shot taken, or
+  /// gone on with, meanwhile.
+  @Test func aLatePickDoesNotTakeTheShotsPlace() async throws {
+    let files = try Handoff()
+    let flow = files.flow
+    var asked = 0
+    var answered = 0
+    let late: @MainActor () async -> Data? = { [original = files.original] in
+      asked += 1
+      try? await Task.sleep(for: .milliseconds(200))
+      answered += 1
+      return original
+    }
+    flow.pick(late)
+    #expect(flow.picking)
+    flow.take(files.original, from: .sample)
+    #expect(!flow.picking)
+    try await files.waitForPhoto()
+    let shot = try #require(flow.shot?.id)
+    flow.pick(late)
+    flow.path = [.check]
+    #expect(!flow.picking)
+    let deadline = ContinuousClock.now + .seconds(10)
+    while answered < 2, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(asked == 2 && answered == 2)
+    #expect(flow.shot?.id == shot)
+    #expect(flow.path == [.check])
+  }
+
+  @Test func aDraftKeepsItsDayWhereverThePhoneIs() async throws {
+    let files = try Handoff()
+    let kept = Draft(source: .camera, takenAt: Date(timeIntervalSince1970: 1_790_000_000), takenOn: "2026-01-02",
+                     numbers: files.numbers, way: nil)
+    try files.folder.save(kept, photo: files.original)
+    files.flow.resume(kept)
+    try await files.waitForPhoto()
+    #expect(files.flow.shot?.foundOn == "2026-01-02")
+  }
+
   @Test func aDeletedAccountsPostsAndTheirDraftsLeaveThePhone() throws {
     let files = try Handoff(refused: true)
     let old = try #require(files.outbox.items.first)

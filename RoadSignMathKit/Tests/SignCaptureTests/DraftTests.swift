@@ -40,6 +40,33 @@ import Testing
     #expect(drafts.photo(of: draft.id) == photo.data)
   }
 
+  @Test func aNewDraftThatCantBeSavedLeavesNothingBehind() throws {
+    defer { try? FileManager.default.removeItem(at: drafts.folder) }
+    let photo = try #require(SampleSign.photo())
+    // JSON has no infinity, so the photo is written and the draft isn't.
+    var draft = Draft(savedAt: Date(timeIntervalSinceReferenceDate: .infinity), source: .camera, takenAt: nil, numbers: nil, way: nil)
+    #expect(throws: (any Error).self) { try drafts.save(draft, photo: photo.data) }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: drafts.folder.path(percentEncoded: false)).isEmpty)
+    // One already kept stays as it was.
+    draft.savedAt = Date(timeIntervalSince1970: 100)
+    try drafts.save(draft, photo: photo.data)
+    var again = draft
+    again.savedAt = Date(timeIntervalSinceReferenceDate: .infinity)
+    #expect(throws: (any Error).self) { try drafts.save(again, photo: nil) }
+    #expect(drafts.all() == [draft])
+  }
+
+  @Test func aDraftIsKeptWithoutItsSmallPicture() throws {
+    defer { try? FileManager.default.removeItem(at: drafts.folder) }
+    let photo = try #require(SampleSign.photo())
+    let draft = Draft(savedAt: Date(timeIntervalSince1970: 100), source: .camera, takenAt: nil, numbers: nil, way: nil)
+    // Something the small picture can't be written over.
+    let blocked = drafts.thumbnail(of: draft.id).appending(path: "in-the-way")
+    try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: true)
+    try drafts.save(draft, photo: photo.data)
+    #expect(drafts.all() == [draft])
+  }
+
   @Test func newestFirstAndRemoved() throws {
     defer { try? FileManager.default.removeItem(at: drafts.folder) }
     let photo = try #require(SampleSign.photo())
