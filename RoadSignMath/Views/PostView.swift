@@ -91,6 +91,8 @@ struct PostView: View {
     .background(Color.ground)
     .safeAreaInset(edge: .bottom, spacing: 0) { actions }
     .savesForLater(disabled: posting)
+    // Going back lets the way go, and a post under way still needs it.
+    .navigationBarBackButtonHidden(posting)
     .navigationTitle(flow.way == nil ? "Post unsolved" : "Post it")
     .navigationBarTitleDisplayMode(.inline)
     .toolbarBackground(Color.ground, for: .navigationBar)

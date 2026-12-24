@@ -301,11 +301,11 @@ struct PostedView: View {
     flow.begin()
   }
 
-  /// Back to the form to change what the server said no to; this try is
-  /// forgotten, and the form posts afresh.
+  /// Back to the form to change what the server said no to, with its words;
+  /// posting again replaces this try.
   private func fix() {
-    outbox.remove(id)
-    flow.path.removeLast()
+    guard let item = outbox.item(id) else { return flow.path = flow.path.dropLast() }
+    flow.fixPosted(item)
   }
 }
 

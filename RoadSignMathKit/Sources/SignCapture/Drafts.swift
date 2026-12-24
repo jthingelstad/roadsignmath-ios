@@ -204,16 +204,28 @@ public struct DraftFolder: Sendable {
   }
 
   /// Saves a draft. `photo` is the photo's file, given the first time;
-  /// nil keeps the one already saved.
+  /// nil keeps the one already saved. A new draft that can't be saved (the
+  /// phone is full, most likely) leaves nothing behind.
   public func save(_ draft: Draft, photo: Data?) throws {
     let place = folder(of: draft.id)
+    let new = !FileManager.default.fileExists(atPath: place.path(percentEncoded: false))
+    do {
+      try write(draft, photo: photo, in: place)
+    } catch {
+      if new { try? FileManager.default.removeItem(at: place) }
+      throw error
+    }
+  }
+
+  private func write(_ draft: Draft, photo: Data?, in place: URL) throws {
     try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
     if let photo {
       try photo.write(to: place.appending(path: "photo"), options: .atomic)
       if let file = PhotoFile(data: photo), let small = file.image(maxPixels: 360),
         let thumb = PhotoFile.jpeg(small, quality: 0.8)
       {
-        try thumb.write(to: thumbnail(of: draft.id), options: .atomic)
+        // The list does without a small picture; the draft matters more.
+        try? thumb.write(to: thumbnail(of: draft.id), options: .atomic)
       }
     }
     let encoder = JSONEncoder()
